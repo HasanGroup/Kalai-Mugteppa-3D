@@ -1,0 +1,6 @@
+{
+  "name": "Mug-Tepa Fortress 3D",
+  "description": "Interactive 3D architectural digital twin of Mug-Tepa Fortress (Qalai Mugteppa) in Istaravshan, Tajikistan, reflecting its 2018 historical reconstruction with Day/Sunset/Night lighting, Google Maps satellite integration, and grounded historical guide.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
