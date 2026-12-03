@@ -29,7 +29,61 @@ interface MapsPlaceSource {
   reviewSnippets?: Array<{ uri?: string; title?: string }>;
 }
 
-const MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined) ?? '';
+const RAW_MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim() ?? '';
+const MAPS_API_KEY =
+  RAW_MAPS_API_KEY && !/^(MY_|YOUR_|REPLACE_|PLACEHOLDER)/i.test(RAW_MAPS_API_KEY)
+    ? RAW_MAPS_API_KEY
+    : '';
+
+const STATIC_HISTORY_FALLBACK: Record<Lang, { text: string; sources: SearchSource[] }> = {
+  ru: {
+    text:
+      'Крепость Муг-Теппа (Қалъаи Муғтеппа) — древнее городище и цитадель в центре Истаравшана (Согдийская область, Таджикистан), история которой восходит к античному периоду и раннему Средневековью.\n\n' +
+      'В 2018 году в рамках юбилейных мероприятий была проведена масштабная историко-архитектурная реконструкция комплекса: восстановлены высокие стены из песочно-бежевого кирпича с бойницами и угловыми бастионами, монументальный южный пештак с золотыми ребристыми куполами, веерная гранитная лестница, парковая аллея и двухъярусный открытый амфитеатр с колоннадой.',
+    sources: [
+      {
+        title: 'Координаты комплекса: 39.9142° N, 69.0031° E (Google Maps)',
+        uri: 'https://www.google.com/maps?q=39.9142,69.0031',
+      },
+    ],
+  },
+  tj: {
+    text:
+      'Қалъаи Муғтеппа — яке аз бошишгоҳҳо ва қалъаҳои бостонии маркази шаҳри Истаравшан (вилояти Суғд, Тоҷикистон) буда, таърихи он ба давраи қадим ва асрҳои миёна мерасад.\n\n' +
+      'Соли 2018 қалъа пурра таҷдид гардид: деворҳои баланди хишти регранг бо тиркашу бурҷҳо, пештоки асосии ҷанубӣ бо гунбазҳои тиллоӣ, зинапояи васеи сангӣ, гулгаштҳои боғӣ ва амфитеатри дуошёнаи сутундор бунёд карда шуданд.',
+    sources: [
+      {
+        title: 'Мавқеъ дар харита: 39.9142° N, 69.0031° E (Google Maps)',
+        uri: 'https://www.google.com/maps?q=39.9142,69.0031',
+      },
+    ],
+  },
+};
+
+const STATIC_LOCATION_FALLBACK: Record<Lang, { text: string; places: MapsPlaceSource[] }> = {
+  ru: {
+    text:
+      'Цитадель Муг-Теппа возвышается на природно-искусственном холме высотой около 14 метров в историческом центре Истаравшана у подножия Туркестанского хребта.\n\n' +
+      'Главный вход и веерная гранитная лестница обращены на юг — к узорчатой нижней площади и подъездной петле с улицы Октябрьской, а с запада и севера к подножию холма примыкают жилые кварталы старого города.',
+    places: [
+      {
+        title: 'Қалъаи Муғтеппа (Istaravshan, Tajikistan)',
+        uri: 'https://www.google.com/maps?q=39.9142,69.0031',
+      },
+    ],
+  },
+  tj: {
+    text:
+      'Қалъаи Муғтеппа дар болои теппаи баландиаш тақрибан 14 метр дар маркази таърихии Истаравшан, дар доманаи қаторкӯҳи Туркистон ҷойгир аст.\n\n' +
+      'Даромадгоҳи асосӣ ва зинапояи васеъ ба самти ҷануб — ба сӯи майдони нақшин ва гардишгоҳи роҳ нигаронида шуда, дар атрофи теппа маҳаллаҳои истиқоматии шаҳр воқеъ гардидаанд.',
+    places: [
+      {
+        title: 'Қалъаи Муғтеппа (Истаравшан, Тоҷикистон)',
+        uri: 'https://www.google.com/maps?q=39.9142,69.0031',
+      },
+    ],
+  },
+};
 
 const MugTepaMapMarker: React.FC<{ lang: Lang }> = ({ lang }) => {
   const [markerRef, marker] = useAdvancedMarkerRef();
@@ -92,11 +146,19 @@ export const MapsAndGroundingDrawer: React.FC<MapsAndGroundingDrawerProps> = ({
     setHistoryLoading(true);
     setHistoryError(null);
     try {
-      const res = await fetch('/api/grounding/history', {
+      const res = await fetch('./api/grounding/history', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ lang: targetLang }),
       });
+      const contentType = res.headers.get('content-type') ?? '';
+      if (!contentType.includes('application/json')) {
+        setHistoryData((prev) => ({
+          ...prev,
+          [targetLang]: STATIC_HISTORY_FALLBACK[targetLang],
+        }));
+        return;
+      }
       const json = await res.json();
       if (!res.ok) {
         throw new Error(json?.error || 'Request failed');
@@ -108,22 +170,33 @@ export const MapsAndGroundingDrawer: React.FC<MapsAndGroundingDrawerProps> = ({
           sources: Array.isArray(json.sources) ? json.sources : [],
         },
       }));
-    } catch (err) {
-      setHistoryError(err instanceof Error ? err.message : copy.fetchError);
+    } catch {
+      setHistoryData((prev) => ({
+        ...prev,
+        [targetLang]: STATIC_HISTORY_FALLBACK[targetLang],
+      }));
     } finally {
       setHistoryLoading(false);
     }
-  }, [copy.fetchError]);
+  }, []);
 
   const fetchLocation = useCallback(async (targetLang: Lang) => {
     setLocationLoading(true);
     setLocationError(null);
     try {
-      const res = await fetch('/api/grounding/location', {
+      const res = await fetch('./api/grounding/location', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ lang: targetLang }),
       });
+      const contentType = res.headers.get('content-type') ?? '';
+      if (!contentType.includes('application/json')) {
+        setLocationData((prev) => ({
+          ...prev,
+          [targetLang]: STATIC_LOCATION_FALLBACK[targetLang],
+        }));
+        return;
+      }
       const json = await res.json();
       if (!res.ok) {
         throw new Error(json?.error || 'Request failed');
@@ -135,12 +208,15 @@ export const MapsAndGroundingDrawer: React.FC<MapsAndGroundingDrawerProps> = ({
           places: Array.isArray(json.places) ? json.places : [],
         },
       }));
-    } catch (err) {
-      setLocationError(err instanceof Error ? err.message : copy.fetchError);
+    } catch {
+      setLocationData((prev) => ({
+        ...prev,
+        [targetLang]: STATIC_LOCATION_FALLBACK[targetLang],
+      }));
     } finally {
       setLocationLoading(false);
     }
-  }, [copy.fetchError]);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -248,14 +324,23 @@ export const MapsAndGroundingDrawer: React.FC<MapsAndGroundingDrawerProps> = ({
                   </GoogleMap>
                 </APIProvider>
               ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-stone-300">
-                  <MapPin className="w-8 h-8 text-[#129eb8] mb-2" />
+                <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-stone-300 gap-2">
+                  <MapPin className="w-8 h-8 text-[#129eb8]" />
                   <p className="text-sm font-medium">
                     {lang === 'tj'
-                      ? 'Калиди Google Maps дастрас нест.'
-                      : 'Ключ Google Maps API не настроен.'}
+                      ? 'Қалъаи Муғтеппа · Истаравшан'
+                      : 'Крепость Муг-Теппа · Истаравшан'}
                   </p>
-                  <p className="text-xs text-stone-400 mt-1">39.9142° N, 69.0031° E</p>
+                  <p className="text-xs font-mono text-stone-400">39.9142° N, 69.0031° E</p>
+                  <a
+                    href="https://www.google.com/maps?q=39.9142,69.0031"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#129eb8] hover:bg-[#15b1ce] text-white text-xs font-medium transition-colors"
+                  >
+                    <span>{lang === 'tj' ? 'Кушодан дар Google Maps' : 'Открыть в Google Maps'}</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
                 </div>
               )}
             </div>

@@ -1,8 +1,32 @@
+# Dependencies
 node_modules/
-build/
+
+# Production & Build Output
 dist/
+build/
 coverage/
-.DS_Store
-*.log
+server.js
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
 .env*
 !.env.example
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs & Caches
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.cache/
+.gmp_cache/
+.vite/
